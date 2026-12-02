@@ -273,14 +273,20 @@
     return grid?.querySelector(`[data-initial="${CSS.escape(ch)}"]`) || null;
   }
 
-  function scrollToCard(card) {
+  function scrollToCard(card, behavior = "smooth") {
     // Clear the sticky header, or the row lands underneath it.
     const offset = (topbar?.getBoundingClientRect().height || 0) + 12;
     const top = card.getBoundingClientRect().top + window.scrollY - offset;
-    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    window.scrollTo({ top: Math.max(0, top), behavior });
   }
 
-  async function jumpTo(ch) {
+  // The last letter asked for. A jump may have to load pages before it can
+  // scroll, and during a drag several are asked for in a row -- so a jump that
+  // finishes late checks it is still the one wanted before moving the page.
+  let jumpWanted = null;
+
+  async function jumpTo(ch, behavior = "smooth") {
+    jumpWanted = ch;
     let card = firstCardFor(ch);
     // Pull pages in until the letter shows up. `guard` is paranoia: without
     // it a page that silently stops advancing would spin this forever.
@@ -293,15 +299,102 @@
         // A scroll-triggered load was already in flight; let it land.
         await new Promise((resolve) => setTimeout(resolve, 80));
       }
+      if (jumpWanted !== ch) return;
       card = firstCardFor(ch);
     }
-    if (card) scrollToCard(card);
+    if (card && jumpWanted === ch) scrollToCard(card, behavior);
   }
 
   azStrip?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-letter]");
     if (button && !button.disabled) jumpTo(button.dataset.letter);
   });
+
+  // -- dragging the strip (touch) -----------------------------------------
+  // A thumb cannot reliably land on one letter in a 27-letter column, so touch
+  // gets a scrub instead of a tap: the letter is chosen by where the finger is
+  // vertically, which means it can also wander sideways off the strip without
+  // losing it. A bubble names the letter, since the finger is covering it.
+  // Mouse and keyboard are left to the click handler above -- they can aim.
+
+  const azBubble = document.getElementById("az-bubble");
+  let scrubbing = false;
+  let scrubLetter = null;
+  let scrubPending = null;
+
+  function letterAt(clientY) {
+    let nearest = null;
+    let bestGap = Infinity;
+    for (const button of azStrip.querySelectorAll("[data-letter]")) {
+      const box = button.getBoundingClientRect();
+      if (clientY >= box.top && clientY <= box.bottom) return button;
+      // Past either end, hold on to the closest letter rather than nothing,
+      // so dragging beyond the strip pins to A or Z instead of going dead.
+      const gap = clientY < box.top ? box.top - clientY : clientY - box.bottom;
+      if (gap < bestGap) {
+        bestGap = gap;
+        nearest = button;
+      }
+    }
+    return nearest;
+  }
+
+  function showBubble(button, clientY) {
+    if (!azBubble) return;
+    azBubble.textContent = button.dataset.letter;
+    azBubble.style.top = `${clientY}px`;
+    azBubble.hidden = false;
+  }
+
+  function scrubTo(clientY) {
+    scrubPending = null;
+    const button = letterAt(clientY);
+    if (!button) return;
+    showBubble(button, clientY);
+    const ch = button.dataset.letter;
+    if (ch === scrubLetter || button.disabled) return;
+    scrubLetter = ch;
+    // Instant, not smooth: a smooth scroll per letter would still be animating
+    // when the next one arrives, and the shelf would lag behind the finger.
+    jumpTo(ch, "auto");
+  }
+
+  function endScrub() {
+    if (!scrubbing) return;
+    scrubbing = false;
+    scrubLetter = null;
+    scrubPending = null;
+    azStrip.classList.remove("is-scrubbing");
+    if (azBubble) azBubble.hidden = true;
+  }
+
+  azStrip?.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse") return;
+    // Stops the press turning into a tap-scroll or a synthetic click.
+    event.preventDefault();
+    scrubbing = true;
+    azStrip.classList.add("is-scrubbing");
+    azStrip.setPointerCapture?.(event.pointerId);
+    scrubTo(event.clientY);
+  });
+
+  azStrip?.addEventListener("pointermove", (event) => {
+    if (!scrubbing) return;
+    event.preventDefault();
+    // One scrub per frame: a finger reports far more often than that, and each
+    // one measures every letter's box.
+    if (scrubPending !== null) {
+      scrubPending = event.clientY;
+      return;
+    }
+    scrubPending = event.clientY;
+    requestAnimationFrame(() => {
+      if (scrubbing && scrubPending !== null) scrubTo(scrubPending);
+    });
+  });
+
+  azStrip?.addEventListener("pointerup", endScrub);
+  azStrip?.addEventListener("pointercancel", endScrub);
 
   // Highlight whichever letter you are currently among, the way Plex does, so
   // the strip reads as a position rather than a set of buttons.

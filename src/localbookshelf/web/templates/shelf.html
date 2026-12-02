@@ -135,6 +135,11 @@
   {% endfor %}
 </nav>
 
+{# Shown only while a finger is dragging the strip, so a thumb that covers the
+   letter it is on can still see which one that is. aria-hidden because the
+   strip's own buttons already announce themselves. #}
+<div class="az__bubble" id="az-bubble" hidden aria-hidden="true"></div>
+
 <aside class="panel" id="panel" hidden aria-hidden="true">
   <div class="panel__inner" id="panel-content"></div>
 </aside>

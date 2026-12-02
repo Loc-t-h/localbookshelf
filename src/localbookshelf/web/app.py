@@ -96,7 +96,8 @@ def create_app(config: Config, db: Database, library: Library, scanner: Scanner)
     def _query_args(request: Request) -> dict:
         params = request.query_params
         formats = [f for f in params.getlist("format") if f in FORMAT_LABELS]
-        sort = params.get("sort") if params.get("sort") in SORTS else DEFAULT_SORT
+        sort_chosen = params.get("sort") in SORTS
+        sort = params.get("sort") if sort_chosen else DEFAULT_SORT
         _, direction = order_clause(sort, params.get("dir"))
         query = (params.get("q") or "").strip() or None
         # Searching looks across the whole library: being told "no results"
@@ -110,6 +111,7 @@ def create_app(config: Config, db: Database, library: Library, scanner: Scanner)
             "series_id": _as_int(params.get("series")),
             "needs_review": params.get("review") == "1",
             "sort": sort,
+            "sort_chosen": sort_chosen,
             "direction": direction,
         }
 

@@ -76,7 +76,10 @@ SORTS = {
         "expr": "b.file_size {d}, b.sort_title COLLATE NOCASE ASC",
     },
 }
-DEFAULT_SORT = "added"
+# What a shelf with no ?sort= lands on. Title rather than "recently added" so
+# the A-Z strip -- which only applies to alphabetical order -- is visible to a
+# first-time visitor instead of hiding behind a sort they have to discover.
+DEFAULT_SORT = "title"
 
 
 def order_clause(sort: str, direction: str | None) -> tuple[str, str]:
@@ -401,6 +404,7 @@ class Library:
         needs_review: bool = False,
         sort: str = DEFAULT_SORT,
         direction: str | None = None,
+        sort_chosen: bool = False,
         folder: str | None = None,
         limit: int = 120,
         offset: int = 0,
@@ -412,9 +416,11 @@ class Library:
         )
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         order, _ = order_clause(sort, direction)
-        # Relevance leads only while the shelf is on its default sort. Picking
-        # "Title" during a search should actually sort by title.
-        if query and sort == DEFAULT_SORT:
+        # Relevance leads only while nobody has picked a sort. Keyed on the
+        # choice, not on sort == DEFAULT_SORT: now that the default IS title,
+        # that test would have made "Title" mean relevance and left no way to
+        # actually sort a search alphabetically.
+        if query and not sort_chosen:
             order = "f.rank, " + order
 
         total_row = self.db.query_one(
@@ -484,6 +490,7 @@ class Library:
         sort: str = DEFAULT_SORT,
         direction: str | None = None,
         folder: str | None = None,
+        sort_chosen: bool = False,  # unused; lets the route splat one dict
     ) -> dict[str, int]:
         """How many books sit under each initial, under the current filters.
 
@@ -517,6 +524,7 @@ class Library:
         needs_review: bool = False,
         sort: str = DEFAULT_SORT,
         direction: str | None = None,
+        sort_chosen: bool = False,  # unused; lets the route splat one dict
     ) -> list[dict]:
         """The folders directly inside `parent`, with how many books each holds.
 

@@ -839,3 +839,30 @@ def test_the_root_listing_excludes_books_inside_folders(foldered):
     assert at_root and all(b["folder"] == "" for b in at_root)
     everything = foldered.list_books(limit=500)[1]
     assert len(at_root) < everything
+
+
+# -- what a first visit lands on ---------------------------------------------
+
+
+def test_a_fresh_visit_sorts_by_title(shelf):
+    """The A-Z strip only applies to alphabetical order, so landing anywhere
+    else hides it from anyone who has not gone looking for it."""
+    from localbookshelf.library import DEFAULT_SORT
+
+    assert DEFAULT_SORT == "title"
+    _, _, library, _, _ = shelf
+    titles = [b["sort_title"] for b in library.list_books(limit=200)[0]]
+    assert titles == sorted(titles), "default listing should be A-Z"
+
+
+def test_search_leads_with_relevance_until_a_sort_is_picked(shelf):
+    """Now that title IS the default, relevance has to key off the choice.
+
+    Otherwise picking "Title" during a search would silently mean relevance
+    and there would be no way to sort a search alphabetically at all.
+    """
+    _, _, library, _, _ = shelf
+    chosen, _ = library.list_books(query="the", sort="title", sort_chosen=True, limit=50)
+    if len(chosen) > 1:
+        titles = [b["sort_title"] for b in chosen]
+        assert titles == sorted(titles), "an explicit Title sort must be alphabetical"

@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS books (
@@ -24,6 +24,12 @@ CREATE TABLE IF NOT EXISTS books (
     format          TEXT    NOT NULL,
     file_size       INTEGER NOT NULL,
     mtime           REAL    NOT NULL,
+
+    -- Which "[Folder] ..." directory the file sits under, relative to the
+    -- library root and with the markers stripped: "Fiction", "Fiction/SciFi",
+    -- or "" for a book that is not inside one. Unmarked directories are
+    -- invisible here, so the shelf shows only the folders you asked for.
+    folder          TEXT    NOT NULL DEFAULT '',
 
     title           TEXT,
     sort_title      TEXT,
@@ -147,6 +153,12 @@ class Database:
         # v1 kept the library folders here. They are configuration now, read
         # from $LIBRARY_PATH, so the table is dead weight in older databases.
         conn.execute("DROP TABLE IF EXISTS roots")
+        # v3 added books.folder. CREATE TABLE IF NOT EXISTS will not add a
+        # column to a table that already exists, so older databases need it
+        # bolted on; the next scan fills it in.
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(books)")}
+        if "folder" not in columns:
+            conn.execute("ALTER TABLE books ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()
 

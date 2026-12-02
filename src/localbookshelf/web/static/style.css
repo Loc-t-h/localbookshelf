@@ -294,6 +294,66 @@ main { padding: 22px 18px 40px; }
 
 .review__or { margin: 12px 0 6px; font-size: 12px; }
 
+/* -- folders ------------------------------------------------------------ */
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.crumbs a { color: var(--text-dim); text-decoration: none; }
+.crumbs a:hover { color: var(--text); text-decoration: underline; }
+.crumbs a.is-here { color: var(--text); font-weight: 600; }
+.crumbs__sep { color: var(--text-faint); }
+
+/* Deliberately not shaped like a book card: a folder is a place, not a thing
+   on the shelf, and the two should not be mistaken for each other. */
+.folders {
+  display: grid;
+  /* Wide enough that an ordinary folder name is not ellipsised out of
+     recognition -- "Reference" was becoming "Referen...". */
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  margin: 0 0 26px;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+.folder:hover { border-color: var(--accent); transform: translateY(-1px); }
+.folder:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.folder__icon { font-size: 17px; line-height: 1; }
+.folder__name {
+  font-weight: 600;
+  font-size: 13px;
+  flex: 1;
+  /* Without min-width:0 a flex item refuses to shrink below its content, so
+     the ellipsis never kicks in and the count gets pushed out instead. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder__count { font-size: 11px; color: var(--text-faint); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .folder { transition: none; }
+  .folder:hover { transform: none; }
+}
+
 /* -- A-Z strip ---------------------------------------------------------- */
 /* Fixed to the right edge and vertically centred, so it runs down the side of
    the screen independently of how far the shelf has scrolled. Transparent at

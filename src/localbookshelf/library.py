@@ -98,6 +98,7 @@ class BookFields:
     format: str
     file_size: int
     mtime: float
+    folder: str = ""
 
     title: str | None = None
     authors: list[str] = field(default_factory=list)
@@ -265,6 +266,7 @@ class Library:
             "format": fields.format,
             "file_size": fields.file_size,
             "mtime": fields.mtime,
+            "folder": fields.folder,
             "title": fields.title,
             "sort_title": sort_title_for(fields.title),
             "description": fields.description,
@@ -399,13 +401,14 @@ class Library:
         needs_review: bool = False,
         sort: str = DEFAULT_SORT,
         direction: str | None = None,
+        folder: str | None = None,
         limit: int = 120,
         offset: int = 0,
     ) -> tuple[list[dict], int]:
         joins, where, params = self._filters(
             query=query, formats=formats, author_id=author_id,
             series_id=series_id, needs_review=needs_review,
-            sort=sort,
+            sort=sort, folder=folder,
         )
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         order, _ = order_clause(sort, direction)
@@ -435,6 +438,7 @@ class Library:
         series_id: int | None,
         needs_review: bool,
         sort: str,
+        folder: str | None = None,
     ) -> tuple[str, list[str], list]:
         """Joins, WHERE conditions and params shared by list_books and initials.
 
@@ -460,6 +464,12 @@ class Library:
             params.append(series_id)
         if needs_review:
             where.append("b.needs_review = 1")
+        if folder is not None:
+            # Exact match, not a prefix: a child folder is its own card inside
+            # the parent, so its books belong to it rather than being counted
+            # twice. A search deliberately passes None and looks everywhere.
+            where.append("b.folder = ?")
+            params.append(folder)
 
         return joins, where, params
 
@@ -473,6 +483,7 @@ class Library:
         needs_review: bool = False,
         sort: str = DEFAULT_SORT,
         direction: str | None = None,
+        folder: str | None = None,
     ) -> dict[str, int]:
         """How many books sit under each initial, under the current filters.
 
@@ -483,6 +494,7 @@ class Library:
         joins, where, params = self._filters(
             query=query, formats=formats, author_id=author_id,
             series_id=series_id, needs_review=needs_review, sort=sort,
+            folder=folder,
         )
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         initial = f"UPPER(SUBSTR({LETTER_COLUMN}, 1, 1))"
@@ -493,6 +505,51 @@ class Library:
             tuple(params),
         )
         return {row["ch"]: row["n"] for row in rows}
+
+    def folders(
+        self,
+        parent: str = "",
+        *,
+        query: str | None = None,
+        formats: list[str] | None = None,
+        author_id: int | None = None,
+        series_id: int | None = None,
+        needs_review: bool = False,
+        sort: str = DEFAULT_SORT,
+        direction: str | None = None,
+    ) -> list[dict]:
+        """The folders directly inside `parent`, with how many books each holds.
+
+        The count is everything underneath, nested folders included, because
+        that is what a reader expects a folder card to promise. The books
+        listed alongside the cards are only those sitting directly in
+        `parent`, so nothing is shown twice at one level.
+        """
+        joins, where, params = self._filters(
+            query=query, formats=formats, author_id=author_id,
+            series_id=series_id, needs_review=needs_review, sort=sort,
+        )
+        prefix = f"{parent}/" if parent else ""
+        where.append("b.folder <> ? AND b.folder LIKE ?")
+        params.extend([parent, f"{prefix}%"])
+        clause = " WHERE " + " AND ".join(where)
+
+        rows = self.db.query(
+            f"SELECT b.folder AS folder, COUNT(*) AS n FROM books b{joins}{clause}"
+            " GROUP BY b.folder",
+            tuple(params),
+        )
+        # Roll descendants up into the child that sits directly under parent.
+        counts: dict[str, int] = {}
+        for row in rows:
+            rest = row["folder"][len(prefix):]
+            child = rest.split("/", 1)[0]
+            if child:
+                counts[child] = counts.get(child, 0) + row["n"]
+        return [
+            {"name": name, "path": f"{prefix}{name}", "count": counts[name]}
+            for name in sorted(counts, key=str.lower)
+        ]
 
     def get_book(self, book_id: int) -> dict | None:
         row = self.db.query_one(

@@ -10,6 +10,8 @@
   const loadMore = document.getElementById("load-more");
   const sentinel = document.getElementById("load-sentinel");
   const azStrip = document.getElementById("az");
+  const foldersEl = document.getElementById("folders");
+  const crumbsEl = document.getElementById("crumbs");
   const resultCount = document.getElementById("result-count");
 
   let page = 1;
@@ -46,6 +48,12 @@
     grid.innerHTML = html;
     resultCount.textContent = response.headers.get("X-Total-Count") || "0";
     syncStrip(response.headers.get("X-Initials"));
+    // A search looks across every folder, so the folder cards and the trail
+    // would be describing a view you are no longer in. Hide them until the
+    // search box is empty again.
+    const searching = Boolean(params().get("q"));
+    if (foldersEl) foldersEl.hidden = searching;
+    if (crumbsEl) crumbsEl.hidden = searching;
     autoLoad = true;
     failed = false;
     hasMore = response.headers.get("X-Has-More") === "1";

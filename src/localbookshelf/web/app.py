@@ -31,6 +31,14 @@ from ..scanner import Scanner
 
 HERE = Path(__file__).parent
 
+def _crumbs(folder: str) -> list[dict]:
+    """Breadcrumb trail for "Fiction/SciFi", root first."""
+    trail, parts = [], [p for p in folder.split("/") if p]
+    for i, part in enumerate(parts):
+        trail.append({"name": part, "path": "/".join(parts[: i + 1])})
+    return trail
+
+
 def _asset_stamp() -> str:
     """Short digest of the static files, for cache-busting their URLs."""
     newest = 0.0
@@ -90,8 +98,13 @@ def create_app(config: Config, db: Database, library: Library, scanner: Scanner)
         formats = [f for f in params.getlist("format") if f in FORMAT_LABELS]
         sort = params.get("sort") if params.get("sort") in SORTS else DEFAULT_SORT
         _, direction = order_clause(sort, params.get("dir"))
+        query = (params.get("q") or "").strip() or None
+        # Searching looks across the whole library: being told "no results"
+        # because the match sits in another folder is worse than useless.
+        folder = "" if query else (params.get("folder") or "").strip("/")
         return {
-            "query": (params.get("q") or "").strip() or None,
+            "folder": folder if not query else None,
+            "query": query,
             "formats": formats or None,
             "author_id": _as_int(params.get("author")),
             "series_id": _as_int(params.get("series")),
@@ -121,6 +134,12 @@ def create_app(config: Config, db: Database, library: Library, scanner: Scanner)
                 "raw_query": request.query_params,
                 "alphabet": ALPHABET,
                 "initials": library.initials(**args),
+                "folders": library.folders(
+                    args["folder"] or "",
+                    **{k: v for k, v in args.items() if k != "folder"},
+                ),
+                "folder": args["folder"] or "",
+                "crumbs": _crumbs(args["folder"] or ""),
                 # Jumping to a letter only makes sense while the shelf is in
                 # alphabetical order, so the strip appears on the title sort
                 # and nowhere else.

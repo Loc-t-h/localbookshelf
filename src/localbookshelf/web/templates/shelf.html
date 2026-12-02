@@ -70,10 +70,36 @@
     <p><strong>No library folder configured.</strong></p>
     <p>Set <code>LIBRARY_PATH</code> in your <code>.env</code>, or start the server with a path: <code>localbookshelf serve ~/Books</code>.</p>
   </div>
-  {% elif total == 0 and not args.query %}
+  {% elif total == 0 and not args.query and not folder and not folders %}
   <div class="notice">
     <p><strong>No books indexed yet.</strong> Watching <code>{{ roots | join(', ') }}</code>.</p>
     <p>Press <em>Rescan</em> to index the folder.</p>
+    <p class="muted">Name a subfolder <code>[Folder] Fiction</code> to make it a folder here.</p>
+  </div>
+  {% endif %}
+
+  {# Folders are plain links, not fetch: navigating is a whole-view change, so
+     a page load keeps the crumbs, the cards and the grid in step for free --
+     and the browser Back button then works as a reader expects. #}
+  {% if crumbs or folders %}
+  <nav class="crumbs" id="crumbs" aria-label="Folder">
+    <a href="/"{% if not crumbs %} class="is-here"{% endif %}>All books</a>
+    {% for c in crumbs %}
+    <span class="crumbs__sep">/</span>
+    <a href="/?folder={{ c.path | urlencode }}"{% if loop.last %} class="is-here" aria-current="page"{% endif %}>{{ c.name }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  {% if folders %}
+  <div class="folders" id="folders">
+    {% for f in folders %}
+    <a class="folder" href="/?folder={{ f.path | urlencode }}">
+      <span class="folder__icon" aria-hidden="true">📁</span>
+      <span class="folder__name">{{ f.name }}</span>
+      <span class="folder__count">{{ f.count }} book{{ '' if f.count == 1 else 's' }}</span>
+    </a>
+    {% endfor %}
   </div>
   {% endif %}
 

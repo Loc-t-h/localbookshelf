@@ -19,6 +19,7 @@ import make_fixtures  # noqa: E402
 from localbookshelf import covers, formats  # noqa: E402
 from localbookshelf.config import (  # noqa: E402
     Config,
+    folder_label,
     load_env_file,
     roots_from_env,
 )
@@ -755,3 +756,86 @@ def test_a_confirmed_book_is_not_flagged_again(shelf, monkeypatch):
     after = library.get_book(book["id"])
     assert not after["needs_review"]
     assert after["title"] == book["title"], "confirming must not rewrite the metadata"
+
+
+# -- [Folder] subfolders -----------------------------------------------------
+# A directory named "[Folder] Fiction" becomes a folder you can click into.
+# Everything else is flattened, so folders are opt-in by name.
+
+
+def test_only_marked_directories_become_folders():
+    assert folder_label("[Folder] Fiction") == "Fiction"
+    assert folder_label("[folder]GMAT") == "GMAT"       # case and spacing are loose
+    assert folder_label("[FOLDER]  Sci Fi") == "Sci Fi"
+    assert folder_label("gmat") is None                 # unmarked stays flattened
+    assert folder_label("Books [Folder]") is None       # must be a prefix
+    assert folder_label("[Folder]") is None             # a marker with no name
+
+
+@pytest.fixture
+def foldered(tmp_path, sample_library):
+    """A library with marked folders, one nested, and one unmarked directory."""
+    root = tmp_path / "library"
+    shutil.copytree(sample_library, root)
+
+    fiction = root / "[Folder] Fiction"
+    nested = fiction / "[Folder] Hard SF"
+    unmarked = root / "just-a-directory"
+    for directory in (fiction, nested, unmarked):
+        directory.mkdir(parents=True, exist_ok=True)
+
+    # Real, parseable books only: the sample library deliberately contains an
+    # AppleDouble "._" file and a truncated one, and the scanner skips both --
+    # moving those into a folder would leave it convincingly but wrongly empty.
+    books = sorted(
+        path
+        for path in root.rglob("*.epub")
+        if not path.name.startswith("._") and "broken" not in path.parts
+    )
+    assert len(books) >= 3, "fixture needs a few books to distribute"
+    shutil.move(str(books[0]), fiction / books[0].name)
+    shutil.move(str(books[1]), nested / books[1].name)
+    shutil.move(str(books[2]), unmarked / books[2].name)
+
+    config = Config(data_dir=tmp_path / "data", roots=[root], offline=True)
+    config.ensure_dirs()
+    db = Database(config.db_path)
+    library = Library(db, config)
+    Scanner(config, db, library).start(block=True)
+    return library
+
+
+def test_books_are_filed_by_their_marked_directories(foldered):
+    by_folder = {}
+    for book in foldered.list_books(limit=500)[0]:
+        by_folder.setdefault(book["folder"], []).append(book)
+    assert "Fiction" in by_folder
+    assert "Fiction/Hard SF" in by_folder, "marked folders nest"
+    # The unmarked directory is not a folder; its book sits at the root.
+    assert "just-a-directory" not in by_folder
+    assert "" in by_folder
+
+
+def test_a_folder_card_counts_everything_beneath_it(foldered):
+    """Fiction promises its own books plus the nested folder's."""
+    top = {f["name"]: f for f in foldered.folders("")}
+    assert "Fiction" in top
+    direct = foldered.list_books(folder="Fiction", limit=500)[1]
+    nested = foldered.list_books(folder="Fiction/Hard SF", limit=500)[1]
+    assert top["Fiction"]["count"] == direct + nested
+    assert nested >= 1
+
+
+def test_a_folder_shows_only_its_own_books_not_its_children(foldered):
+    """Children appear as their own cards, so counting them twice would lie."""
+    inside = foldered.list_books(folder="Fiction", limit=500)[0]
+    assert inside and all(b["folder"] == "Fiction" for b in inside)
+    children = [f["name"] for f in foldered.folders("Fiction")]
+    assert children == ["Hard SF"]
+
+
+def test_the_root_listing_excludes_books_inside_folders(foldered):
+    at_root = foldered.list_books(folder="", limit=500)[0]
+    assert at_root and all(b["folder"] == "" for b in at_root)
+    everything = foldered.list_books(limit=500)[1]
+    assert len(at_root) < everything

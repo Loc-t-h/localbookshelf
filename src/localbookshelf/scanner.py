@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Iterator
 
 from . import covers, formats
-from .config import IGNORED_DIR_NAMES, Config
+from .config import IGNORED_DIR_NAMES, Config, folder_label
 from .db import Database
 from .enrich import OpenLibraryClient, enrich
 from .filename import guess as guess_from_filename
@@ -348,6 +348,7 @@ class Scanner:
         fields = BookFields(
             identity_hash=result["identity"],
             path=str(path),
+            folder=self._folder_for(path),
             format=formats.format_for_path(path) or path.suffix.lstrip("."),
             file_size=stat.st_size,
             mtime=stat.st_mtime,
@@ -367,6 +368,28 @@ class Scanner:
             scan_error=meta.error,
         )
         return self._carry_forward(fields, result.get("previous"))
+
+    def _folder_for(self, path: Path) -> str:
+        """Which shelf folder a file belongs to, from its directories.
+
+        Only directories named with the marker count, so "[Folder] Fiction/
+        scifi/x.epub" is in "Fiction" and "gmat/x.epub" is in none. An
+        unmarked directory between two marked ones does not break the chain.
+        """
+        # Resolve the directory, not the file: roots() is resolved, and on a
+        # host where the library path crosses a symlink (/var -> /private/var
+        # on macOS) an unresolved path never matches and every book silently
+        # lands at the root. Resolving the parent rather than the file keeps a
+        # symlinked *book* in the folder it appears in.
+        parent = path.parent.resolve()
+        for root in self.library.roots():
+            try:
+                rel = parent.relative_to(root)
+            except ValueError:
+                continue
+            labels = [folder_label(part) for part in rel.parts]
+            return "/".join(label for label in labels if label)
+        return ""
 
     def _carry_forward(self, fields: BookFields, previous: dict | None) -> BookFields:
         """Keep previously downloaded metadata that the file itself can't supply.
@@ -547,6 +570,7 @@ class Scanner:
         return BookFields(
             identity_hash=book["identity_hash"],
             path=book["path"],
+            folder=book.get("folder") or "",
             format=book["format"],
             file_size=book["file_size"],
             mtime=book["mtime"],

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,6 +25,20 @@ SUPPORTED_EXTENSIONS = {
     ".azw": "mobi",
     ".azw3": "mobi",
 }
+
+# A directory named "[Folder] Fiction" becomes a folder you can click into on
+# the shelf; everything else is flattened as before. Opting in by name keeps
+# the library folder the source of truth -- you decide what is a shelf folder
+# by how you name it, and the app never reorganises anything itself.
+FOLDER_MARKER_RE = re.compile(r"^\[folder\]\s*", re.I)
+
+
+def folder_label(dirname: str) -> str | None:
+    """"[Folder] Fiction" -> "Fiction". None if it is not a marked folder."""
+    if not FOLDER_MARKER_RE.match(dirname):
+        return None
+    return FOLDER_MARKER_RE.sub("", dirname).strip() or None
+
 
 # Junk that shows up in libraries shared between macOS, Linux and NAS boxes.
 IGNORED_DIR_NAMES = {

@@ -125,8 +125,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
   color: var(--text);
   white-space: nowrap;
 }
-.brand span { display: none; }
-@media (min-width: 700px) { .brand span { display: inline; } }
+.brand span { display: inline; }
 
 .search { position: relative; flex: 1; min-width: 0; }
 .search input {
@@ -561,7 +560,36 @@ main { padding: 22px 18px 40px; }
 }
 
 @media (max-width: 640px) {
-  .topbar__actions #sort { max-width: 120px; }
   .editor { grid-template-columns: 1fr; }
   .panel__inner { padding: 18px 18px 50px; }
+}
+
+/* -- phones -------------------------------------------------------------- */
+/* Six controls sharing one flex row at 390px crushed the search box down to
+   its "/" hint -- the one control you most want on a phone. Give the search a
+   row of its own and let the rest wrap instead of competing with it. */
+
+@media (max-width: 700px) {
+  .topbar__row { flex-wrap: wrap; gap: 10px; }
+
+  .brand { flex: 1 1 auto; }
+
+  /* Ordered after the actions so it wraps onto its own line, full width. */
+  .search { order: 10; flex: 1 0 100%; }
+
+  .topbar__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 8px;
+  }
+  .topbar__actions #sort { max-width: 132px; }
+
+  /* A touch tighter so brand + sort + theme + Rescan fit one line. */
+  .btn { padding: 8px 11px; }
+
+  /* The filter row reads better as its own block than squeezed beside the
+     selects, and the count belongs under them rather than floated away. */
+  .topbar__row--filters .selects { display: flex; gap: 8px; width: 100%; }
+  .topbar__row--filters .selects select { flex: 1 1 0; min-width: 0; }
+  .count { margin-left: 0; width: 100%; text-align: right; }
 }
